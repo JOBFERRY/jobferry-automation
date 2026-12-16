@@ -1,0 +1,41 @@
+name: Daily JOBFERRY content reminder
+
+on:
+  schedule:
+    # 09:00 Asia/Kolkata (03:30 UTC)
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  create-daily-content-task:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open today's content task
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          DATE="$(date -u +'%Y-%m-%d')"
+          gh issue create \
+            --repo "$GH_REPO" \
+            --title "JOBFERRY daily content - $DATE" \
+            --body-file - <<'EOF'
+          ## Today's JOBFERRY content task
+
+          Prepare one original post for Instagram, Facebook and LinkedIn.
+
+          ### Rules
+          - Follow the approved JOBFERRY brand colours and original logo.
+          - For vacancy posts, use only the job title, location and a skill only when supplied.
+          - Use only the three approved vacancy templates. Do not invent a new layout.
+          - Follow the content mix: 40% job posts, 10% festivals/current affairs, 20% career tips, 15% career growth/workplace culture, 15% employer branding.
+          - Create platform captions and relevant hashtags.
+          - Check spelling, facts, layout and footer details.
+          - Present the image and captions to the owner for approval.
+
+          **Do not publish.** Publishing remains disabled until platform API access is configured and the owner explicitly approves a specific post.
+          EOF
