@@ -1,4 +1,4 @@
-name: Test JOBFERRY Facebook Page access
+name: Test JOBFERRY Facebook and Instagram access
 
 on:
   workflow_dispatch:
@@ -7,10 +7,10 @@ permissions:
   contents: read
 
 jobs:
-  verify-page-access:
+  verify-meta-access:
     runs-on: ubuntu-latest
     steps:
-      - name: Verify Page token without publishing
+      - name: Verify Facebook Page token without publishing
         env:
           META_PAGE_ACCESS_TOKEN: ${{ secrets.META_PAGE_ACCESS_TOKEN }}
           META_PAGE_ID: ${{ secrets.META_PAGE_ID }}
@@ -22,12 +22,28 @@ jobs:
             exit 1
           fi
 
-          if ! RESPONSE="$(curl --silent --show-error --fail-with-body --get \
+          RESPONSE="$(curl --silent --show-error --fail-with-body --get \
             "https://graph.facebook.com/v27.0/${META_PAGE_ID}" \
             --data-urlencode "fields=id,name" \
-            --data-urlencode "access_token=${META_PAGE_ACCESS_TOKEN}" 2>/dev/null)"; then
-            echo "Facebook Page check failed. Recheck the Page access token, Page ID and granted permissions."
+            --data-urlencode "access_token=${META_PAGE_ACCESS_TOKEN}")"
+
+          echo "$RESPONSE" | jq -r '"Facebook connection OK: " + .name + " (Page ID: " + .id + ")"'
+
+      - name: Verify Instagram professional account without publishing
+        env:
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$INSTAGRAM_ACCESS_TOKEN" ] || [ -z "$INSTAGRAM_USER_ID" ]; then
+            echo "Missing INSTAGRAM_ACCESS_TOKEN or INSTAGRAM_USER_ID repository secret."
             exit 1
           fi
 
-          echo "$RESPONSE" | jq -r '"Facebook connection OK: " + .name + " (Page ID: " + .id + ")"'
+          RESPONSE="$(curl --silent --show-error --fail-with-body --get \
+            "https://graph.facebook.com/v27.0/${INSTAGRAM_USER_ID}" \
+            --data-urlencode "fields=id,username" \
+            --data-urlencode "access_token=${INSTAGRAM_ACCESS_TOKEN}")"
+
+          echo "$RESPONSE" | jq -r '"Instagram connection OK: @" + .username + " (User ID: " + .id + ")"'
