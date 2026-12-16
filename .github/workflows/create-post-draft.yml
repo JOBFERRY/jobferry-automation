@@ -1,0 +1,85 @@
+name: Create JOBFERRY post draft for approval
+
+on:
+  workflow_dispatch:
+    inputs:
+      post_type:
+        description: "Post type"
+        required: true
+        type: choice
+        options:
+          - Job vacancy
+          - Career tip
+          - Employer promotion
+          - Festival or awareness
+      post_title:
+        description: "Post headline / job title"
+        required: true
+        type: string
+      location:
+        description: "Location (if relevant)"
+        required: false
+        type: string
+      skill:
+        description: "Skill (only for vacancy posts, if supplied)"
+        required: false
+        type: string
+      caption:
+        description: "Approved draft caption text"
+        required: true
+        type: string
+      image_url:
+        description: "Public image URL (optional; leave blank if not ready)"
+        required: false
+        type: string
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  create-draft:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create draft issue - never publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          POST_TYPE: ${{ inputs.post_type }}
+          POST_TITLE: ${{ inputs.post_title }}
+          LOCATION: ${{ inputs.location }}
+          SKILL: ${{ inputs.skill }}
+          CAPTION: ${{ inputs.caption }}
+          IMAGE_URL: ${{ inputs.image_url }}
+        run: |
+          {
+            echo "## JOBFERRY post draft"
+            echo
+            echo "**Status:** DRAFT — NOT PUBLISHED"
+            echo "**Post type:** $POST_TYPE"
+            echo "**Headline:** $POST_TITLE"
+            if [ -n "$LOCATION" ]; then echo "**Location:** $LOCATION"; fi
+            if [ -n "$SKILL" ]; then echo "**Skill:** $SKILL"; fi
+            echo
+            echo "### Caption"
+            echo "$CAPTION"
+            echo
+            if [ -n "$IMAGE_URL" ]; then
+              echo "### Image"
+              echo "$IMAGE_URL"
+              echo
+            else
+              echo "**Image:** Not attached yet"
+              echo
+            fi
+            echo "### Owner approval"
+            echo "- [ ] Image and caption checked"
+            echo "- [ ] Owner explicitly approves this exact post"
+            echo
+            echo "**Safety:** This workflow only creates a private-to-repository review issue. It does not contact Meta or publish anything."
+          } > draft.md
+
+          gh issue create \
+            --repo "$GH_REPO" \
+            --title "POST DRAFT: $POST_TITLE" \
+            --body-file draft.md
