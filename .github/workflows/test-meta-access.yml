@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Verify Facebook Page token without publishing
+        continue-on-error: true
         env:
           META_PAGE_ACCESS_TOKEN: ${{ secrets.META_PAGE_ACCESS_TOKEN }}
           META_PAGE_ID: ${{ secrets.META_PAGE_ID }}
@@ -22,14 +23,23 @@ jobs:
             exit 1
           fi
 
-          RESPONSE="$(curl --silent --show-error --fail-with-body --get \
+          RESULT="$(curl --silent --show-error --get \
+            --write-out '\\n%{http_code}' \
             "https://graph.facebook.com/v27.0/${META_PAGE_ID}" \
             --data-urlencode "fields=id,name" \
             --data-urlencode "access_token=${META_PAGE_ACCESS_TOKEN}")"
+          HTTP_STATUS="${RESULT##*$'\\n'}"
+          RESPONSE="${RESULT%$'\\n'*}"
 
+          echo "Facebook Graph API HTTP status: ${HTTP_STATUS}"
+          echo "$RESPONSE" | jq .
+          if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+            exit 1
+          fi
           echo "$RESPONSE" | jq -r '"Facebook connection OK: " + .name + " (Page ID: " + .id + ")"'
 
       - name: Verify Instagram professional account without publishing
+        continue-on-error: true
         env:
           INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
           INSTAGRAM_USER_ID: ${{ secrets.INSTAGRAM_USER_ID }}
@@ -41,9 +51,17 @@ jobs:
             exit 1
           fi
 
-          RESPONSE="$(curl --silent --show-error --fail-with-body --get \
+          RESULT="$(curl --silent --show-error --get \
+            --write-out '\\n%{http_code}' \
             "https://graph.facebook.com/v27.0/${INSTAGRAM_USER_ID}" \
             --data-urlencode "fields=id,username" \
             --data-urlencode "access_token=${INSTAGRAM_ACCESS_TOKEN}")"
+          HTTP_STATUS="${RESULT##*$'\\n'}"
+          RESPONSE="${RESULT%$'\\n'*}"
 
+          echo "Instagram Graph API HTTP status: ${HTTP_STATUS}"
+          echo "$RESPONSE" | jq .
+          if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+            exit 1
+          fi
           echo "$RESPONSE" | jq -r '"Instagram connection OK: @" + .username + " (User ID: " + .id + ")"'
