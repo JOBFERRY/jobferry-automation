@@ -37,6 +37,9 @@ jobs:
             fi
           done
 
+          gh label create approved --repo "$GH_REPO" --color "0E8A16" --description "Explicitly approved for scheduled publishing" --force
+          gh label create published --repo "$GH_REPO" --color "1D76DB" --description "Successfully published to social channels" --force
+
           ISSUES="$(gh issue list --repo "$GH_REPO" --state open --label approved --limit 100 --json number,title,body)"
           COUNT="$(printf '%s' "$ISSUES" | jq 'length')"
           echo "Approved drafts waiting: $COUNT"
