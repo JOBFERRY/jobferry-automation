@@ -1,0 +1,55 @@
+name: Save approved image to assets
+
+on:
+  push:
+    paths:
+      - "assets/incoming/*.png.b64"
+      - "assets/incoming/*.jpg.b64"
+      - "assets/incoming/*.jpeg.b64"
+      - "assets/incoming/*.webp.b64"
+
+permissions:
+  contents: write
+
+jobs:
+  save-image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Decode approved image
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(assets/incoming/*.b64)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No incoming image files found."
+            exit 0
+          fi
+          mkdir -p assets
+          for file in "${files[@]}"; do
+            name="$(basename "$file" .b64)"
+            ext="${name##*.}"
+            case "$ext" in
+              png|jpg|jpeg|webp) ;;
+              *) echo "Unsupported image extension: $ext"; exit 1 ;;
+            esac
+            base64 --decode "$file" > "assets/$name"
+            rm "$file"
+          done
+
+      - name: Commit image files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets
+          if git diff --cached --quiet; then
+            echo "No image changes to commit."
+            exit 0
+          fi
+          git commit -m "Add approved JOBFERRY image"
+          git push
