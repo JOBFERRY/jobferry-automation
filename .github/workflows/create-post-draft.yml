@@ -24,9 +24,9 @@ on:
         description: "Skill (only for vacancy posts, if supplied)"
         required: false
         type: string
-      caption:
-        description: "Approved draft caption text"
-        required: true
+      post_context:
+        description: "Extra post details for caption generation (optional; do not add unverified vacancy details)"
+        required: false
         type: string
       image_url:
         description: "Public image URL (optional; leave blank if not ready)"
@@ -41,7 +41,7 @@ jobs:
   create-draft:
     runs-on: ubuntu-latest
     steps:
-      - name: Create draft issue - never publish
+      - name: Generate caption and hashtags, then create draft issue
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
@@ -49,9 +49,53 @@ jobs:
           POST_TITLE: ${{ inputs.post_title }}
           LOCATION: ${{ inputs.location }}
           SKILL: ${{ inputs.skill }}
-          CAPTION: ${{ inputs.caption }}
+          POST_CONTEXT: ${{ inputs.post_context }}
           IMAGE_URL: ${{ inputs.image_url }}
         run: |
+          set -euo pipefail
+
+          # Keep vacancy copy strictly limited to title, location and a supplied skill.
+          if [ "$POST_TYPE" = "Job vacancy" ]; then
+            CAPTION="HIRING: $POST_TITLE"
+            if [ -n "$LOCATION" ]; then CAPTION="$CAPTION | $LOCATION"; fi
+            if [ -n "$SKILL" ]; then CAPTION="$CAPTION | Skill: $SKILL"; fi
+          elif [ "$POST_TYPE" = "Career tip" ]; then
+            CAPTION="$POST_TITLE"
+            if [ -n "$POST_CONTEXT" ]; then CAPTION="$CAPTION"$'\n\n'"$POST_CONTEXT"; fi
+            CAPTION="$CAPTION"$'\n\n'"Follow JOBFERRY for more career tips and job updates."
+          elif [ "$POST_TYPE" = "Employer promotion" ]; then
+            CAPTION="$POST_TITLE"
+            if [ -n "$POST_CONTEXT" ]; then CAPTION="$CAPTION"$'\n\n'"$POST_CONTEXT"; fi
+            CAPTION="$CAPTION"$'\n\n'"Connect with job seekers through JOBFERRY."
+          else
+            CAPTION="$POST_TITLE"
+            if [ -n "$POST_CONTEXT" ]; then CAPTION="$CAPTION"$'\n\n'"$POST_CONTEXT"; fi
+          fi
+
+          # Build focused hashtags from the post type and supplied headline/location.
+          slugify() {
+            printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+//g'
+          }
+          TITLE_TAG="$(slugify "$POST_TITLE")"
+          LOCATION_TAG="$(slugify "$LOCATION")"
+
+          case "$POST_TYPE" in
+            "Job vacancy")
+              HASHTAGS="#JOBFERRY #Hiring #Jobs"
+              [ -n "$LOCATION_TAG" ] && HASHTAGS="$HASHTAGS #JobsIn$LOCATION_TAG"
+              [ -n "$TITLE_TAG" ] && HASHTAGS="$HASHTAGS #$TITLE_TAG"
+              ;;
+            "Career tip")
+              HASHTAGS="#JOBFERRY #CareerTips #CareerGrowth #JobSearch #InterviewTips"
+              ;;
+            "Employer promotion")
+              HASHTAGS="#JOBFERRY #Hiring #TalentAcquisition #EmployerBranding #Recruitment"
+              ;;
+            *)
+              HASHTAGS="#JOBFERRY #Awareness #Community"
+              ;;
+          esac
+
           {
             echo "## JOBFERRY post draft"
             echo
@@ -61,8 +105,11 @@ jobs:
             if [ -n "$LOCATION" ]; then echo "**Location:** $LOCATION"; fi
             if [ -n "$SKILL" ]; then echo "**Skill:** $SKILL"; fi
             echo
-            echo "### Caption"
-            echo "$CAPTION"
+            echo "### Generated caption"
+            printf '%s\n' "$CAPTION"
+            echo
+            echo "### Generated hashtags"
+            echo "$HASHTAGS"
             echo
             if [ -n "$IMAGE_URL" ]; then
               echo "### Image"
@@ -76,7 +123,9 @@ jobs:
             echo "- [ ] Image and caption checked"
             echo "- [ ] Owner explicitly approves this exact post"
             echo
-            echo "**Safety:** This workflow only creates a private-to-repository review issue. It does not contact Meta or publish anything."
+            echo "**Schedule after approval:** 7:30 PM Asia/Kolkata"
+            echo
+            echo "**Safety:** This workflow creates a draft review issue only. It does not contact Meta or publish anything."
           } > draft.md
 
           gh issue create \
