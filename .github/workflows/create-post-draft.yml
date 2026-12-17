@@ -125,7 +125,15 @@ jobs:
             echo
             echo "**Schedule after approval:** 7:30 PM Asia/Kolkata"
             echo
-            echo "**Safety:** This workflow creates a draft review issue only. It does not contact Meta or publish anything."
+            CAPTION_B64="$(printf '%s' "$CAPTION" | base64 -w0)"
+            HASHTAGS_B64="$(printf '%s' "$HASHTAGS" | base64 -w0)"
+            echo "<!-- JOBFERRY_CAPTION_B64:$CAPTION_B64 -->"
+            echo "<!-- JOBFERRY_HASHTAGS_B64:$HASHTAGS_B64 -->"
+            echo "<!-- JOBFERRY_IMAGE_URL:$IMAGE_URL -->"
+            echo
+            echo "**How to approve:** Add the `approved` label to this issue only after the final image and caption are ready. The scheduled workflow checks approved issues daily at 7:30 PM India time."
+            echo
+            echo "**Safety:** Only issues carrying the explicit approved label are eligible. Successful posts are marked published to prevent duplicates."
           } > draft.md
 
           gh issue create \
