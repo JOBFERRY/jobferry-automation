@@ -39,8 +39,10 @@ jobs:
 
           gh label create approved --repo "$GH_REPO" --color "0E8A16" --description "Explicitly approved for scheduled publishing" --force
           gh label create published --repo "$GH_REPO" --color "1D76DB" --description "Successfully published to social channels" --force
+          gh label create instagram-published --repo "$GH_REPO" --color "C5DEF5" --description "Instagram publication completed" --force
+          gh label create facebook-published --repo "$GH_REPO" --color "D4C5F9" --description "Facebook publication completed" --force
 
-          ISSUES="$(gh issue list --repo "$GH_REPO" --state open --label approved --limit 100 --json number,title,body)"
+          ISSUES="$(gh issue list --repo "$GH_REPO" --state open --label approved --limit 100 --json number,title,body,labels)"
           COUNT="$(printf '%s' "$ISSUES" | jq 'length')"
           echo "Approved drafts waiting: $COUNT"
 
@@ -73,47 +75,71 @@ jobs:
 
             echo "Publishing approved issue #$NUMBER: $TITLE"
 
-            # Instagram: create media container, wait until processed, then publish.
-            IG_CREATE="$(curl --fail-with-body --silent --show-error --request POST \
-              "https://graph.facebook.com/v27.0/$INSTAGRAM_USER_ID/media" \
-              --data-urlencode "image_url=$IMAGE_URL" \
-              --data-urlencode "caption=$FULL_CAPTION" \
-              --data-urlencode "access_token=$INSTAGRAM_ACCESS_TOKEN")"
-            IG_CREATION_ID="$(printf '%s' "$IG_CREATE" | jq -er '.id')"
+            LABELS="$(printf '%s' "$issue" | jq -r '[.labels[].name] | join(",")')"
 
-            STATUS=""
-            for attempt in $(seq 1 20); do
-              STATUS_JSON="$(curl --fail-with-body --silent --show-error --get \
-                "https://graph.facebook.com/v27.0/$IG_CREATION_ID" \
-                --data-urlencode "fields=status_code" \
+            # Publish each platform independently and record success immediately.
+            # This prevents a Facebook retry from reposting an already-published Instagram post.
+            if [[ ",$LABELS," != *",instagram-published,"* ]]; then
+              IG_CREATE="$(curl --fail-with-body --silent --show-error --request POST \
+                "https://graph.facebook.com/v27.0/$INSTAGRAM_USER_ID/media" \
+                --data-urlencode "image_url=$IMAGE_URL" \
+                --data-urlencode "caption=$FULL_CAPTION" \
                 --data-urlencode "access_token=$INSTAGRAM_ACCESS_TOKEN")"
-              STATUS="$(printf '%s' "$STATUS_JSON" | jq -r '.status_code // empty')"
-              [ "$STATUS" = "FINISHED" ] && break
-              if [ "$STATUS" = "ERROR" ] || [ "$STATUS" = "EXPIRED" ]; then
-                echo "Instagram media processing failed for issue #$NUMBER: $STATUS_JSON"
+              IG_CREATION_ID="$(printf '%s' "$IG_CREATE" | jq -er '.id')"
+
+              STATUS=""
+              for attempt in $(seq 1 20); do
+                STATUS_JSON="$(curl --fail-with-body --silent --show-error --get \
+                  "https://graph.facebook.com/v27.0/$IG_CREATION_ID" \
+                  --data-urlencode "fields=status_code" \
+                  --data-urlencode "access_token=$INSTAGRAM_ACCESS_TOKEN")"
+                STATUS="$(printf '%s' "$STATUS_JSON" | jq -r '.status_code // empty')"
+                [ "$STATUS" = "FINISHED" ] && break
+                if [ "$STATUS" = "ERROR" ] || [ "$STATUS" = "EXPIRED" ]; then
+                  echo "Instagram media processing failed for issue #$NUMBER: $STATUS_JSON"
+                  exit 1
+                fi
+                sleep 15
+              done
+              if [ "$STATUS" != "FINISHED" ]; then
+                echo "Instagram media did not finish processing for issue #$NUMBER."
                 exit 1
               fi
-              sleep 15
-            done
-            if [ "$STATUS" != "FINISHED" ]; then
-              echo "Instagram media did not finish processing for issue #$NUMBER."
-              exit 1
+
+              IG_PUBLISH="$(curl --fail-with-body --silent --show-error --request POST \
+                "https://graph.facebook.com/v27.0/$INSTAGRAM_USER_ID/media_publish" \
+                --data-urlencode "creation_id=$IG_CREATION_ID" \
+                --data-urlencode "access_token=$INSTAGRAM_ACCESS_TOKEN")"
+              IG_MEDIA_ID="$(printf '%s' "$IG_PUBLISH" | jq -er '.id')"
+              gh issue edit "$NUMBER" --repo "$GH_REPO" --add-label instagram-published
+              gh issue comment "$NUMBER" --repo "$GH_REPO" --body "Instagram published successfully (media ID: $IG_MEDIA_ID)."
+              echo "Instagram publication recorded for issue #$NUMBER."
+            else
+              echo "Instagram already published for issue #$NUMBER; skipping duplicate."
             fi
 
-            IG_PUBLISH="$(curl --fail-with-body --silent --show-error --request POST \
-              "https://graph.facebook.com/v27.0/$INSTAGRAM_USER_ID/media_publish" \
-              --data-urlencode "creation_id=$IG_CREATION_ID" \
-              --data-urlencode "access_token=$INSTAGRAM_ACCESS_TOKEN")"
-            IG_MEDIA_ID="$(printf '%s' "$IG_PUBLISH" | jq -er '.id')"
+            LABELS="$(gh issue view "$NUMBER" --repo "$GH_REPO" --json labels --jq '[.labels[].name] | join(",")')"
+            if [[ ",$LABELS," != *",facebook-published,"* ]]; then
+              FB_PUBLISH="$(curl --fail-with-body --silent --show-error --request POST \
+                "https://graph.facebook.com/v27.0/$META_PAGE_ID/photos" \
+                --data-urlencode "url=$IMAGE_URL" \
+                --data-urlencode "caption=$FULL_CAPTION" \
+                --data-urlencode "access_token=$META_PAGE_ACCESS_TOKEN")"
+              FB_POST_ID="$(printf '%s' "$FB_PUBLISH" | jq -er '.post_id // .id')"
+              gh issue edit "$NUMBER" --repo "$GH_REPO" --add-label facebook-published
+              gh issue comment "$NUMBER" --repo "$GH_REPO" --body "Facebook published successfully (post ID: $FB_POST_ID)."
+              echo "Facebook publication recorded for issue #$NUMBER."
+            else
+              echo "Facebook already published for issue #$NUMBER; skipping duplicate."
+            fi
 
-            # Facebook Page photo post.
-            FB_PUBLISH="$(curl --fail-with-body --silent --show-error --request POST \
-              "https://graph.facebook.com/v27.0/$META_PAGE_ID/photos" \
-              --data-urlencode "url=$IMAGE_URL" \
-              --data-urlencode "caption=$FULL_CAPTION" \
-              --data-urlencode "access_token=$META_PAGE_ACCESS_TOKEN")"
-            FB_POST_ID="$(printf '%s' "$FB_PUBLISH" | jq -er '.post_id // .id')"
-
+            LABELS="$(gh issue view "$NUMBER" --repo "$GH_REPO" --json labels --jq '[.labels[].name] | join(",")')"
+            if [[ ",$LABELS," == *",instagram-published,"* && ",$LABELS," == *",facebook-published,"* ]]; then
+              gh issue edit "$NUMBER" --repo "$GH_REPO" --remove-label approved --add-label published
+              echo "Issue #$NUMBER completed on both platforms and marked published."
+            else
+              echo "Issue #$NUMBER remains approved; at least one platform is incomplete."
+            fi
             gh issue comment "$NUMBER" --repo "$GH_REPO" --body "Published successfully to Instagram (media ID: $IG_MEDIA_ID) and Facebook (post ID: $FB_POST_ID)."
             gh issue edit "$NUMBER" --repo "$GH_REPO" --remove-label approved --add-label published
             echo "Issue #$NUMBER published to both platforms and marked published."
