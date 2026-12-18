@@ -1,0 +1,63 @@
+name: Test JOBFERRY Supabase Storage
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  storage-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upload a tiny test image and verify its public URL
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          for name in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing repository secret: $name"
+              exit 1
+            fi
+          done
+
+          if [[ "$SUPABASE_URL" != https://*.supabase.co ]]; then
+            echo "::error::SUPABASE_URL does not look like a Supabase project URL."
+            exit 1
+          fi
+
+          FILE="jobferry-storage-smoke-test.png"
+          # Valid 1x1 PNG; test only, not a JOBFERRY post.
+          printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=' | base64 --decode > "$FILE"
+
+          echo "Uploading a tiny test image to the public jobferry-media bucket..."
+          HTTP_CODE="$(curl --silent --show-error --output upload-response.json --write-out '%{http_code}' \
+            --request POST "$SUPABASE_URL/storage/v1/object/jobferry-media/$FILE" \
+            --header "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            --header "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            --header "Content-Type: image/png" \
+            --header "x-upsert: true" \
+            --data-binary "@$FILE")"
+
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "::error::Supabase upload failed with HTTP $HTTP_CODE"
+            cat upload-response.json
+            exit 1
+          fi
+
+          PUBLIC_URL="$SUPABASE_URL/storage/v1/object/public/jobferry-media/$FILE"
+          echo "Checking public read access..."
+          GET_CODE="$(curl --silent --show-error --output downloaded-test.png --write-out '%{http_code}' "$PUBLIC_URL")"
+          if [ "$GET_CODE" != "200" ]; then
+            echo "::error::Public image URL returned HTTP $GET_CODE"
+            exit 1
+          fi
+
+          cmp --silent "$FILE" downloaded-test.png
+          echo "SUCCESS: upload and public download both work."
+          echo "Test object: $PUBLIC_URL"
+          echo "This is only a storage connectivity test; no social post was published."
