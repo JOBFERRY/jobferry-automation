@@ -54,7 +54,7 @@ def build_svg(kind, headline, body, date_label, template=1, skill="", location="
 
     if kind=="vacancy":
         if template==2:
-            tx=585; anchor="start"; cx=265; mirror=True
+            tx=585; anchor="start"; cx=265; mirror=False
             top='<text x="585" y="205" font-size="38" font-weight="800" fill="'+CYAN+'">WE’RE HIRING!!!</text>'
         else:
             tx=78; anchor="start"; cx=820; mirror=False
