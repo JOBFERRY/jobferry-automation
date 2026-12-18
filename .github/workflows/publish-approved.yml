@@ -17,10 +17,15 @@ jobs:
   publish-approved:
     runs-on: ubuntu-latest
     steps:
+      - name: Check out approved image assets
+        uses: actions/checkout@v4
+
       - name: Publish only explicitly approved drafts
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           META_PAGE_ACCESS_TOKEN: ${{ secrets.META_PAGE_ACCESS_TOKEN }}
           META_PAGE_ID: ${{ secrets.META_PAGE_ID }}
           INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
@@ -30,7 +35,7 @@ jobs:
           set -euo pipefail
           command -v jq >/dev/null
 
-          for name in META_PAGE_ACCESS_TOKEN META_PAGE_ID INSTAGRAM_ACCESS_TOKEN INSTAGRAM_USER_ID; do
+          for name in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY META_PAGE_ACCESS_TOKEN META_PAGE_ID INSTAGRAM_ACCESS_TOKEN INSTAGRAM_USER_ID; do
             if [ -z "${!name:-}" ]; then
               echo "Missing required repository secret: $name"
               exit 1
@@ -57,13 +62,44 @@ jobs:
             BODY="$(printf '%s' "$issue" | jq -r '.body')"
 
             IMAGE_URL="$(printf '%s\n' "$BODY" | sed -n 's/.*<!-- JOBFERRY_IMAGE_URL:\(.*\) -->.*/\1/p' | head -n1)"
+            IMAGE_PATH="$(printf '%s\n' "$BODY" | sed -n 's/.*<!-- JOBFERRY_IMAGE_PATH:\(.*\) -->.*/\1/p' | head -n1)"
             CAPTION_B64="$(printf '%s\n' "$BODY" | sed -n 's/.*<!-- JOBFERRY_CAPTION_B64:\(.*\) -->.*/\1/p' | head -n1)"
             HASHTAGS_B64="$(printf '%s\n' "$BODY" | sed -n 's/.*<!-- JOBFERRY_HASHTAGS_B64:\(.*\) -->.*/\1/p' | head -n1)"
 
-            if [ -z "$IMAGE_URL" ] || [ -z "$CAPTION_B64" ] || [ -z "$HASHTAGS_B64" ]; then
+            if [ -z "$CAPTION_B64" ] || [ -z "$HASHTAGS_B64" ] || { [ -z "$IMAGE_URL" ] && [ -z "$IMAGE_PATH" ]; }; then
               echo "Issue #$NUMBER is missing image/caption metadata; leaving it approved for correction."
               continue
             fi
+
+            # If an approved image is stored in the repository, upload it to Supabase
+            # and use the resulting public URL for both social platforms.
+            if [ -n "$IMAGE_PATH" ]; then
+              if [[ "$IMAGE_PATH" == /* || "$IMAGE_PATH" == *".."* || ! -f "$IMAGE_PATH" ]]; then
+                echo "Issue #$NUMBER has an invalid or missing repository image path: $IMAGE_PATH"
+                continue
+              fi
+              MIME_TYPE="$(file --brief --mime-type "$IMAGE_PATH")"
+              case "$MIME_TYPE" in
+                image/jpeg|image/png|image/webp) ;;
+                *) echo "Issue #$NUMBER image must be JPG, PNG, or WebP (got $MIME_TYPE)."; continue ;;
+              esac
+              OBJECT_NAME="approved/issue-$NUMBER-$(basename "$IMAGE_PATH")"
+              UPLOAD_CODE="$(curl --silent --show-error --output supabase-upload.json --write-out '%{http_code}' \
+                --request POST "$SUPABASE_URL/storage/v1/object/jobferry-media/$OBJECT_NAME" \
+                --header "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+                --header "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+                --header "Content-Type: $MIME_TYPE" \
+                --header "x-upsert: true" \
+                --data-binary "@$IMAGE_PATH")"
+              if [ "$UPLOAD_CODE" -lt 200 ] || [ "$UPLOAD_CODE" -ge 300 ]; then
+                echo "Supabase upload failed for issue #$NUMBER (HTTP $UPLOAD_CODE):"
+                cat supabase-upload.json
+                exit 1
+              fi
+              IMAGE_URL="$SUPABASE_URL/storage/v1/object/public/jobferry-media/$OBJECT_NAME"
+              echo "Approved image uploaded to Supabase for issue #$NUMBER."
+            fi
+
             if [[ "$IMAGE_URL" != https://* ]]; then
               echo "Issue #$NUMBER image URL must be public HTTPS; leaving it approved."
               continue
