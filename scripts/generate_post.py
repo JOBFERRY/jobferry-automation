@@ -33,10 +33,10 @@ def wrap(s, limit=28):
     return lines[:3]
 
 def build_svg(kind, headline, body, date_label, variant=0, skill="", location=""):
-    bg, accent=PALETTES[variant%len(PALETTES)]
-    # Keep three approved vacancy layouts: curve position alternates; skill highlight only on template 3.
+    # Vacancy template colours are fixed to the three approved JOBFERRY layouts.
     if kind=="vacancy":
         template=(variant%3)+1
+        bg, accent=[(ICE,"#D8ECFF"),(LAV,"#E5DDFB"),(MINT,"#D5EFE2")][template-1]
         if template==1: shape='<path d="M0 0 H460 Q360 120 0 255Z" fill="'+bg+'"/>'
         elif template==2: shape='<path d="M1080 0 H570 Q650 120 1080 265Z" fill="'+bg+'"/>'
         else: shape='<path d="M0 0 H460 Q360 120 0 255Z" fill="'+bg+'"/>'
@@ -45,6 +45,7 @@ def build_svg(kind, headline, body, date_label, variant=0, skill="", location=""
             sub+=f'<rect x="75" y="505" width="600" height="54" rx="8" fill="{YELLOW}"/><text x="95" y="542" font-size="25" fill="{INK}">Skill: {e(skill)}</text>'
         title_y=405
     else:
+        bg, accent=PALETTES[variant%len(PALETTES)]
         template=(variant%3)+1
         shape=('<path d="M0 0 H450 Q350 130 0 250Z" fill="'+bg+'"/>' if template!=2 else '<path d="M1080 0 H590 Q680 130 1080 260Z" fill="'+bg+'"/>')
         sub=""
