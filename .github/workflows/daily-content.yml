@@ -78,6 +78,13 @@ jobs:
             git push
           fi
 
+      - name: Prepare approval label
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh label create approved --repo "$GH_REPO" --color "0E8A16" --description "Explicitly approved for scheduled publishing" --force
+
       - name: Open approval issue with preview
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
