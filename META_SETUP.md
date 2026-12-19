@@ -1,57 +1,52 @@
 # Meta API setup for JOBFERRY
 
-This repository is being prepared for official Meta publishing APIs. Publishing is intentionally NOT enabled yet.
+This repository includes a GitHub Actions workflow for publishing only individually approved JOBFERRY drafts.
 
-## Before starting
-- You must control the JOBFERRY Facebook Page and have the Page task needed to create content.
-- Instagram must be a Professional account (Business or Creator).
-- For the Facebook Login Instagram API flow, link the Instagram Professional account to the Facebook Page.
-- Never paste passwords, app secrets, or access tokens into chat, source files, README files, or GitHub Issues.
+## Account requirements
+- You must control the JOBFERRY Facebook Page and have permission to create Page content.
+- Instagram must be a Professional (Business or Creator) account linked to the Facebook Page.
+- Meta may require App Review and Business Verification before production publishing.
 
-## Meta app
-1. Open https://developers.facebook.com/ and sign in with the Facebook account that manages the JOBFERRY Page.
-2. Create a Meta app for the business use case that supports Facebook Login and the required Pages/Instagram APIs.
-3. Add the Facebook Login and Instagram Graph API / Instagram API products as applicable in the current Meta dashboard.
-4. Configure the app's privacy policy URL and any required app settings before requesting access.
-5. For production use beyond app roles/testers, request the required permissions and complete Meta App Review / Business Verification if Meta requires it.
-
-## Permissions for Facebook Page publishing
-The official Page Feed publishing documentation lists:
+## Required Meta permissions
+Facebook Page publishing:
 - pages_manage_posts
 - pages_read_engagement
 - pages_show_list
-The user requesting the Page token must have the Page task that permits content creation (CREATE_CONTENT or appropriate Page management access).
 
-## Permissions for Instagram publishing (Facebook Login flow)
-The Meta Instagram API documentation lists the relevant permissions:
+Instagram publishing (Facebook Login flow):
 - instagram_basic
 - instagram_content_publish
 - pages_show_list
 - pages_read_engagement
 
-The linked Instagram account must be a Professional account. Image publishing requires the media to be publicly accessible to Meta when the publish request is made. Complete Page Publishing Authorization if Meta requires it.
+## GitHub Actions secrets
+Open the repository's Settings -> Secrets and variables -> Actions -> New repository secret.
 
-## GitHub Actions secrets (add only after Meta app setup)
-Repository Settings -> Secrets and variables -> Actions -> New repository secret.
+The publishing workflow requires all six secrets below:
 
-Expected secret names (values are never stored in the repository):
-- META_PAGE_ACCESS_TOKEN
-- META_PAGE_ID
-- META_IG_USER_ID
+- META_PAGE_ACCESS_TOKEN — Page access token with publishing permission.
+- META_PAGE_ID — numeric Facebook Page ID.
+- INSTAGRAM_ACCESS_TOKEN — access token authorised for Instagram publishing.
+- INSTAGRAM_USER_ID — Instagram Professional account ID.
+- SUPABASE_URL — Supabase project URL.
+- SUPABASE_SERVICE_ROLE_KEY — Supabase service-role key.
 
-Keep app secret and token values private. Do not put them in workflow YAML or commit them to Git.
+Keep all tokens and keys private. Never paste them into chat, issues, source files, or commits.
 
-## Publishing safety
-No live publishing workflow is included yet. Before enabling it:
-1. Validate the token and Page/account IDs using read-only API calls.
-2. Test a draft/media container flow without publishing where supported.
-3. Add an explicit owner approval gate for each post.
-4. Only publish the exact approved image and caption.
-5. Log the returned platform post IDs and failures.
+The Supabase Storage bucket used by the workflow is named `jobferry-media`. The workflow uploads approved image files there and uses the resulting public image URL for Meta publishing. Ensure the bucket exists and that uploaded objects can be read publicly by Meta. Do not expose the service-role key.
+
+## How publishing works
+1. The daily-content workflow creates a draft issue with the image preview and caption.
+2. Review the exact image and caption in the GitHub issue.
+3. Add the `approved` label only when you want that exact post published.
+4. The publishing workflow runs daily at 7:30 PM India time, or can be started manually from GitHub Actions.
+5. It publishes to Instagram and Facebook separately, records each successful platform publication, and marks the issue `published` after both succeed.
+
+A draft without the `approved` label is not published. Do not add the label to a post that has not been reviewed.
+
+## Cost
+The workflow uses GitHub Actions, Meta's publishing APIs, and Supabase Storage. Check the free-tier limits and current usage in each service. No OpenAI API key or paid content-generation service is required.
 
 ## Official references
 - Facebook Page Feed: https://developers.facebook.com/docs/graph-api/reference/page/feed/
-- Meta Instagram API collection: https://www.postman.com/meta/instagram/documentation/6yqw8pt/instagram-api
-
-## Cost note
-Meta's API access does not itself mean all other services are free. GitHub Actions has usage limits. ChatGPT subscription does not include OpenAI API credits; do not add an OpenAI API key or paid service without explicit approval.
+- Meta Instagram API: https://developers.facebook.com/docs/instagram-platform/
