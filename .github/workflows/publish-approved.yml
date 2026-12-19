@@ -1,8 +1,6 @@
 name: Publish approved JOBFERRY posts at 7:30 PM IST
 
 on:
-  schedule:
-    - cron: "0 14 * * *" # 19:30 Asia/Kolkata
   workflow_dispatch:
 
 permissions:
