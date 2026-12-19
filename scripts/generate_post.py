@@ -50,24 +50,26 @@ def vacancy_image(title, location, skill, template):
     # Clear only the old sample vacancy copy; preserve the approved logo,
     # curves, illustration, footer and overall layout.
     if template == 2:
-        box = (int(.47*w), int(.28*h), int(.97*w), int(.62*h))
-        x = int(.50*w); maxw = int(.45*w); align = "left"
+        # Template 2 keeps the vacancy text on the right of the illustration.
+        box = (int(.47*w), int(.43*h), int(.97*w), int(.77*h))
+        x = int(.50*w); maxw = int(.45*w)
     else:
-        box = (int(.045*w), int(.28*h), int(.62*w), int(.62*h))
-        x = int(.07*w); maxw = int(.52*w); align = "left"
+        # Templates 1 and 3 keep vacancy text on the left.
+        box = (int(.045*w), int(.43*h), int(.64*w), int(.77*h))
+        x = int(.07*w); maxw = int(.54*w)
     draw.rectangle(box, fill="white")
     words = title.strip().split()
     if not words:
         raise SystemExit("Vacancy title is required.")
     first = words[0]
     rest = " ".join(words[1:])
-    top = int(.34*h)
+    top = int(.445*h)
     f1 = fit_font(draw, first, maxw, int(.060*w))
     draw.text((x, top), first, font=f1, fill=INK)
     if rest:
-        f2 = fit_font(draw, rest, maxw, int(.055*w))
-        draw.text((x, top + int(.075*h)), rest, font=f2, fill=CYAN)
-    loc_y = top + int(.16*h)
+        f2 = fit_font(draw, rest, maxw, int(.052*w))
+        draw.text((x, top + int(.085*h)), rest, font=f2, fill=CYAN)
+    loc_y = top + int(.175*h)
     fl = fit_font(draw, location.strip(), maxw, int(.032*w), False)
     draw.text((x, loc_y), location.strip(), font=fl, fill="#111111")
     if template == 3 and skill.strip():
