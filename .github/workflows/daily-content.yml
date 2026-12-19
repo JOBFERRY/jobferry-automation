@@ -39,8 +39,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install SVG renderer
-        run: pip install cairosvg
+      - name: Install image renderer
 
       - name: Generate post artwork and caption
         env:
@@ -58,7 +57,6 @@ jobs:
             --location "${INPUT_LOCATION:-}" \
             --skill "${INPUT_SKILL:-}" \
             --out assets/generated
-          test -s assets/generated/jobferry-"$(date -u +'%Y-%m-%d')".svg
           test -s assets/generated/jobferry-"$(date -u +'%Y-%m-%d')".png
           test -s assets/generated/jobferry-"$(date -u +'%Y-%m-%d')".json
 
