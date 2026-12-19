@@ -1,6 +1,10 @@
 name: Publish approved JOBFERRY posts at 7:30 PM IST
 
 on:
+  schedule:
+    - cron: "0 14 * * *" # 7:30 PM India time
+  issues:
+    types: [labeled]
   workflow_dispatch:
 
 permissions:
@@ -44,7 +48,16 @@ jobs:
           gh label create published --repo "$GH_REPO" --color "1D76DB" --description "Successfully published to social channels" --force
           gh label create instagram-published --repo "$GH_REPO" --color "C5DEF5" --description "Instagram publication completed" --force
           gh label create facebook-published --repo "$GH_REPO" --color "D4C5F9" --description "Facebook publication completed" --force
-
+          if [ "${{ github.event_name }}" = "issues" ]; then
+            if [ "${{ github.event.label.name }}" != "approved" ]; then
+              echo "A different issue label was added; no publishing required."
+              exit 0
+            fi
+            if [ "${{ github.event.issue.state }}" != "open" ]; then
+              echo "The issue is not open; skipping."
+              exit 0
+            fi
+          fi
           ISSUES="$(gh issue list --repo "$GH_REPO" --state open --label approved --limit 100 --json number,title,body,labels)"
           COUNT="$(printf '%s' "$ISSUES" | jq 'length')"
           echo "Approved drafts waiting: $COUNT"
