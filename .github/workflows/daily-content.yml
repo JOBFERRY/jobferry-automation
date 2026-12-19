@@ -1,9 +1,6 @@
 name: Generate JOBFERRY daily post draft
 
 on:
-  schedule:
-    # 09:00 Asia/Kolkata (03:30 UTC)
-    - cron: "30 3 * * *"
   workflow_dispatch:
     inputs:
       post_type:
