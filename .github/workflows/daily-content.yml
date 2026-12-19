@@ -40,6 +40,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install image renderer
+        run: pip install pillow
 
       - name: Generate post artwork and caption
         env:
