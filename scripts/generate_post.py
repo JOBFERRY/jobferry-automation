@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generate JOBFERRY SVG artwork, PNG preview and caption metadata without paid APIs."""
-import argparse, html, json
+import argparse, base64, html, json
 from pathlib import Path
 from datetime import date
 
@@ -77,11 +77,14 @@ def build_svg(kind, headline, body, date_label, template=1, skill="", location="
         body_lines=wrap(body,36,3)
         sub="".join(f'<text x="80" y="{610+i*42}" font-size="26" fill="{INK}">{esc(line)}</text>' for i,line in enumerate(body_lines))
         cx=820; art=character(cx,accent)
-    logo_path=Path("assets/jobferry-logo.svg")
+    # Use the original approved navy/cyan wordmark on the light post backgrounds.
+    # Embed the JPG as a data URI so the SVG and PNG render reliably in GitHub Actions.
+    logo_path=Path(__file__).resolve().parent.parent / "assets" / "final-logo-dark-blue copy.jpg"
     if logo_path.exists():
-        logo='<image href="assets/jobferry-logo.svg" x="735" y="42" width="285" height="75" preserveAspectRatio="xMaxYMid meet"/>'
+        logo_data=base64.b64encode(logo_path.read_bytes()).decode("ascii")
+        logo=f'<image href="data:image/jpeg;base64,{logo_data}" x="735" y="42" width="285" height="75" preserveAspectRatio="xMaxYMid meet"/>'
     else:
-        logo=f'<text x="1000" y="92" text-anchor="end" font-size="38" font-weight="800" fill="{NAVY}">JOB<tspan fill="{CYAN}">FERRY</tspan></text>'
+        raise SystemExit(f"Required official JOBFERRY logo not found: {logo_path}")
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
     <rect width="1080" height="1080" fill="#FFFFFF"/>{curve}{logo}{top}
     {title_svg}{sub}<g>{art}</g>
