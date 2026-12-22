@@ -67,6 +67,10 @@ jobs:
             exit 0
           fi
 
+          # A marker file lets us fail the run at the end if any draft failed,
+          # while still giving every other approved draft its turn.
+          rm -f publish-failed.flag
+
           printf '%s' "$ISSUES" | jq -c '.[]' | while IFS= read -r issue; do
             NUMBER="$(printf '%s' "$issue" | jq -r '.number')"
             TITLE="$(printf '%s' "$issue" | jq -r '.title')"
@@ -94,19 +98,30 @@ jobs:
                 image/jpeg|image/png|image/webp) ;;
                 *) echo "Issue #$NUMBER image must be JPG, PNG, or WebP (got $MIME_TYPE)."; continue ;;
               esac
-              OBJECT_NAME="approved/issue-$NUMBER-$(basename "$IMAGE_PATH")"
+
+              # File names may contain spaces or commas (for example
+              # "Small Steps, Big Career Growth.png"). Those break the upload URL,
+              # so the stored object name keeps only URL-safe characters.
+              BASE_NAME="$(basename "$IMAGE_PATH")"
+              SAFE_NAME="$(printf '%s' "$BASE_NAME" | tr -c 'A-Za-z0-9._-' '-' | tr -s '-')"
+              OBJECT_NAME="approved/issue-$NUMBER-$SAFE_NAME"
+
               UPLOAD_CODE="$(curl --silent --show-error --output supabase-upload.json --write-out '%{http_code}' \
                 --request POST "$SUPABASE_URL/storage/v1/object/jobferry-media/$OBJECT_NAME" \
                 --header "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
                 --header "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
                 --header "Content-Type: $MIME_TYPE" \
                 --header "x-upsert: true" \
-                --data-binary "@$IMAGE_PATH")"
-              if [ "$UPLOAD_CODE" -lt 200 ] || [ "$UPLOAD_CODE" -ge 300 ]; then
-                echo "Supabase upload failed for issue #$NUMBER (HTTP $UPLOAD_CODE):"
-                cat supabase-upload.json
-                exit 1
-              fi
+                --data-binary "@$IMAGE_PATH" || true)"
+              case "$UPLOAD_CODE" in
+                2??) ;;
+                *)
+                  echo "::error::Supabase upload failed for issue #$NUMBER (HTTP ${UPLOAD_CODE:-none}); leaving it approved."
+                  cat supabase-upload.json 2>/dev/null || true
+                  touch publish-failed.flag
+                  continue
+                  ;;
+              esac
               IMAGE_URL="$SUPABASE_URL/storage/v1/object/public/jobferry-media/$OBJECT_NAME"
               echo "Approved image uploaded to Supabase for issue #$NUMBER."
             fi
@@ -188,3 +203,8 @@ jobs:
               echo "Issue #$NUMBER remains approved; at least one platform is incomplete."
             fi
           done
+
+          if [ -f publish-failed.flag ]; then
+            echo "One or more approved drafts could not be published; see the errors above."
+            exit 1
+          fi
